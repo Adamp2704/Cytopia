@@ -166,6 +166,8 @@ jobs:
 
       - name: Test
         run: |
+          # On macOS the game reads resources from its app bundle; the test binary needs them beside it
+          cp -pR data/resources build/bin/resources
           cd build
           ctest -j2 --output-on-failure
 
