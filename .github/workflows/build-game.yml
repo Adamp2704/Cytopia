@@ -41,16 +41,18 @@ jobs:
           ctest -j2 --output-on-failure
         shell: cmd
 
-      - name: Upload build to itch.io
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        if: env.BUTLER_API_KEY != null && github.ref == 'refs/heads/master'
+
+      - name: Package
         run: |
-          choco install butler -y
           cd build
           ninja install
-          butler push redist cytopia/cytopia:windows-ci --userversion CIBuild-%GITHUB_RUN_NUMBER%-Commit-%GITHUB_SHA%
         shell: cmd
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: cytopia-windows
+          path: redist/
 
       - name: Clean Conan pkgs
         run: conan cache clean "*" -sbd
@@ -131,65 +133,52 @@ jobs:
           cd build
           xvfb-run -a ctest -j2 --output-on-failure
 
-      - name: Upload build to itch.io
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        if: env.BUTLER_API_KEY != null && github.ref == 'refs/heads/master'
-        run: |
-          curl "https://raw.githubusercontent.com/AnotherFoxGuy/ci-scripts/main/install-butler.sh" | sudo bash
-          cd build
-          ninja install
-          butler push redist cytopia/cytopia:linux-ci --userversion CIBuild-${GITHUB_RUN_NUMBER}-commit-${GITHUB_SHA}
 
       - name: Clean Conan pkgs
         run: conan cache clean "*" -sbd
 
-  # build-appleclang:
-  #   name: MacOS
-  #   runs-on: macos-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #       with:
-  #         submodules: true
+  build-appleclang:
+    name: MacOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
 
-  #     - name: Cache conan
-  #       uses: actions/cache@v4
-  #       with:
-  #         key: conan-mac-${{ hashFiles('conanfile.py') }}
-  #         path: ~/.conan2/
+      - name: Cache conan
+        uses: actions/cache@v6
+        with:
+          key: conan-mac-${{ hashFiles('conanfile.py') }}
+          path: ~/.conan2/
 
-  #     - name: Install dependencies
-  #       run: brew install conan ninja
+      - name: Install dependencies
+        run: brew install conan ninja
 
-  #     - name: Build
-  #       run: |
-  #         conan profile detect --force
-  #         conan install . -s build_type=Release -b missing -pr:b=default -c tools.cmake.cmaketoolchain:generator="Ninja"
-  #         cmake --preset conan-release -DCMAKE_INSTALL_PREFIX=redist
-  #         ninja
-  #         mkdir -p bin/Cytopia.App/Resources/resources
-  #         cp -pR data/resources bin/Cytopia.App/Contents/Resources/
-  #         cp -pR data/resources bin/resources
-  #         ninja package
-  #         rm -rf bin/Cytopia.App/Contents/MacOS/resources
-  #         rm -rf bin/Cytopia.App/Resources
-  #       shell: bash
+      - name: Configure
+        run: |
+          conan profile detect --force
+          cmake . -GNinja -DCMAKE_BUILD_TYPE=Release -Bbuild -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=cmake/conan_provider.cmake -DCMAKE_INSTALL_PREFIX=redist -DBUILD_TEST=ON
 
-  #     - name: Test
-  #       run: ctest -j2 --output-on-failure
-  #       shell: bash
+      - name: Build
+        run: |
+          cd build
+          ninja
 
-  #     - name: Upload build to itch.io
-  #       env:
-  #         BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-  #       if: env.BUTLER_API_KEY != null && github.ref == 'refs/heads/master'
-  #       run: |
-  #         curl -JOL https://broth.itch.ovh/butler/darwin-amd64/LATEST/archive/default
-  #         mkdir redist
-  #         mv bin/Cytopia.app/ redist/
-  #         unzip butler-darwin-amd64.zip
-  #         ./butler push redist cytopia/cytopia:osx-ci --userversion CIBuild-${GITHUB_RUN_NUMBER}-commit-${GITHUB_SHA}
-  #       shell: bash
+      - name: Test
+        run: |
+          cd build
+          ctest -j2 --output-on-failure
 
-  #     - name: Clean Conan pkgs
-  #       run: conan cache clean "*" -sbd
+      - name: Package
+        run: |
+          cd build
+          ninja install
+
+      - name: Upload Mac build
+        uses: actions/upload-artifact@v4
+        with:
+          name: cytopia-macos
+          path: redist/
+
+      - name: Clean Conan pkgs
+        run: conan cache clean "*" -sbd
